@@ -10,7 +10,7 @@ const updateUserSchema = z.object({
 
 export default eventHandler(async (event) => {
   const body = await readValidatedBody(event, updateUserSchema.parse)
-  const { user } = await requireUserSession(event)
+  const { user } = await requireAuth(event)
 
   if (body.username) body.username = await validateUsername(body.username, body.authType)
 
@@ -24,9 +24,5 @@ export default eventHandler(async (event) => {
     .returning()
   if (!updatedUser) throw createError({ statusCode: 404, statusMessage: 'User not found' })
 
-  await setUserSession(event, {
-    user: updatedUser,
-    loggedInAt: new Date(),
-  })
   return updatedUser
 })

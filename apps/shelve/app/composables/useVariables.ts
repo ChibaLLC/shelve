@@ -37,8 +37,9 @@ export function useVariablesService() {
     loading.value = false
   }
 
-  async function createVariables(input: CreateVariablesInput) {
+  async function createVariables(input: CreateVariablesInput): Promise<boolean> {
     createLoading.value = true
+    let created = false
     try {
       const uniqueVariables = removeDuplicateKeyValues(input.variables)
       const uniqueInput = {
@@ -51,11 +52,15 @@ export function useVariablesService() {
         body: uniqueInput
       })
       toast.success('Your variables have been created')
+      created = true
     } catch (error) {
-      toast.error('An error occurred')
+      if (input.syncWithGitHub) toastGithubError(error, 'An error occurred')
+      // Shows the reason, such as a member changing a value that's already set.
+      else toast.error('An error occurred', { description: (error as { data?: { statusMessage?: string } }).data?.statusMessage })
     }
     createLoading.value = false
     await fetchVariables()
+    return created
   }
 
   async function updateVariable(variable: Variable) {
@@ -100,6 +105,19 @@ export function useVariablesService() {
     }
   }
 
+  async function bulkAssignGroup(variableIds: number[], groupId: number | null) {
+    try {
+      await $fetch(`/api/teams/${teamSlug}/projects/${projectId}/variables/group`, {
+        method: 'PATCH',
+        body: { variableIds, groupId }
+      })
+      toast.success(groupId ? 'Variables assigned to group' : 'Variables removed from group')
+      await fetchVariables()
+    } catch {
+      toast.error('Failed to update group assignment')
+    }
+  }
+
   return {
     loading,
     createLoading,
@@ -110,5 +128,6 @@ export function useVariablesService() {
     updateVariable,
     deleteVariable,
     deleteVariables,
+    bulkAssignGroup,
   }
 }

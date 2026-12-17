@@ -1,17 +1,16 @@
-import { writeUser } from 'rc9'
-import { intro, outro } from '@clack/prompts'
 import { defineCommand } from 'citty'
+import { CredentialsService } from '../services'
+import { cliIntro, cliSuccess, loadShelveConfig } from '../utils'
 
 export default defineCommand({
   meta: {
     name: 'logout',
-    description: 'Logout from Shelve locally'
+    description: 'Logout from Shelve locally',
   },
-  run() {
-    intro('Logging out')
-
-    writeUser({ }, '.shelve')
-
-    outro('Successfully logged out')
-  }
+  async run() {
+    cliIntro('Logging out')
+    const { url } = await loadShelveConfig()
+    await CredentialsService.clearToken(url)
+    cliSuccess({ loggedOut: true }, 'Successfully logged out', 'logout')
+  },
 })

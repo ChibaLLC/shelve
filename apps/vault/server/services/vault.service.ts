@@ -1,5 +1,17 @@
 import type { H3Event } from 'h3'
-import type { DecryptRequest, DecryptResponse, EncryptRequest, StoredData, TTLFormat } from '@types'
+import type { DecryptRequest, DecryptResponse, EncryptRequest, StoredData } from '@types'
+import {
+  MAX_PASSWORD_ATTEMPTS,
+  TTL_MAP,
+  calculateTimeLeft,
+  formatTimeLeft,
+  generateShareId,
+  getEncryptionKey,
+  hashPassword,
+  verifyPassword
+} from '../utils/vault'
+
+type VaultEntry = StoredData & { failedAttempts?: number }
 
 export class VaultService {
 
@@ -7,13 +19,6 @@ export class VaultService {
   private readonly siteUrl: string
   private readonly storage = kv
   private readonly PREFIX = 'cache:'
-
-  private readonly TTL_MAP = {
-    '1d': 24 * 60 * 60, // 1 day in seconds
-    '7d': 7 * 24 * 60 * 60, // 7 days in seconds
-    '30d': 30 * 24 * 60 * 60, // 30 days in seconds
-    'Infinite': -1 // Infinite TTL
-  }
 
   constructor(event: H3Event) {
     const config = useRuntimeConfig(event)
@@ -26,54 +31,36 @@ export class VaultService {
     return `${this.PREFIX}${id}`
   }
 
-  private generateRandomId(): string {
-    return Math.random().toString(36).slice(2)
+  /** Lets the KV store drop the entry once it expires. `Infinite` entries (-1) get no TTL. */
+  private ttlOptions(secondsLeft: number): { ttl: number } | undefined {
+    return secondsLeft > 0 ? { ttl: secondsLeft } : undefined
   }
 
-  private calculateTimeLeft(createdAt: number, ttl: TTLFormat): number {
-    const ttlInSeconds = this.TTL_MAP[ttl]
+  /**
+   * Counts a wrong password on the entry and deletes the entry at the limit.
+   * Best effort: the read-modify-write isn't atomic, so concurrent wrong guesses may be counted once.
+   */
+  private async rejectWrongPassword(key: string, storedData: VaultEntry, timeLeft: number): Promise<never> {
+    const failedAttempts = (storedData.failedAttempts ?? 0) + 1
 
-    if (ttlInSeconds === -1) {
-      return -1
+    if (failedAttempts >= MAX_PASSWORD_ATTEMPTS) {
+      await this.storage.del(key)
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Too many invalid password attempts, the secret has been deleted'
+      })
     }
 
-    const now = Date.now()
-    const expiresAt = createdAt + (ttlInSeconds * 1000)
-    return Math.max(0, Math.floor((expiresAt - now) / 1000))
-  }
-
-  private formatTimeLeft(seconds: number): string {
-    if (seconds === -1) return 'Infinite'
-
-    if (seconds <= 0) return 'Expired'
-
-    const days = Math.floor(seconds / (24 * 60 * 60))
-    const hours = Math.floor((seconds % (24 * 60 * 60)) / (60 * 60))
-    const minutes = Math.floor((seconds % (60 * 60)) / 60)
-
-    const parts = []
-
-    if (days > 0) {
-      parts.push(`${days}d`)
-    }
-    if (hours > 0) {
-      parts.push(`${hours}h`)
-    }
-    if (minutes > 0) {
-      parts.push(`${minutes}m`)
-    }
-
-    // If less than a minute left
-    if (parts.length === 0) {
-      return 'Less than 1 minute'
-    }
-
-    return parts.join(' ')
+    await this.storage.set(key, { ...storedData, failedAttempts }, this.ttlOptions(timeLeft))
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Invalid password'
+    })
   }
 
   async decrypt(id: string, decryptRequest?: DecryptRequest): Promise<DecryptResponse> {
     const key = this.generateKey(id)
-    const storedData = await this.storage.get<StoredData>(key)
+    const storedData = await this.storage.get<VaultEntry>(key)
 
     if (!storedData) {
       throw createError({
@@ -83,7 +70,7 @@ export class VaultService {
     }
 
     const { encryptedValue, reads, createdAt, ttl, passwordHash } = storedData
-    const timeLeft = this.calculateTimeLeft(createdAt, ttl)
+    const timeLeft = calculateTimeLeft(createdAt, ttl)
 
     if (timeLeft === 0) {
       await this.storage.del(key)
@@ -108,23 +95,20 @@ export class VaultService {
           statusMessage: 'Password required'
         })
       }
-      const isValidPassword = await this.verifyPassword(decryptRequest.password, passwordHash)
+      const isValidPassword = await verifyPassword(decryptRequest.password, passwordHash)
       if (!isValidPassword) {
-        throw createError({
-          statusCode: 400,
-          statusMessage: 'Invalid password'
-        })
+        await this.rejectWrongPassword(key, storedData, timeLeft)
       }
     }
 
-    const encryptionKey = await this.getEncryptionKey(decryptRequest?.password)
-    const decryptedValue = await unseal(encryptedValue, encryptionKey) as string
+    const derivedKey = await getEncryptionKey(this.encryptionKey, decryptRequest?.password)
+    const decryptedValue = await unseal(encryptedValue, derivedKey) as string
 
     const updatedReads = reads - 1
     await this.storage.set(key, {
       ...storedData,
       reads: updatedReads
-    })
+    }, this.ttlOptions(timeLeft))
 
     if (updatedReads === 0) {
       await this.storage.del(key)
@@ -133,66 +117,30 @@ export class VaultService {
     return {
       decryptedValue,
       reads: updatedReads,
-      ttl: this.formatTimeLeft(timeLeft)
+      ttl: formatTimeLeft(timeLeft)
     }
   }
 
   async encrypt(data: EncryptRequest): Promise<string> {
-    const encryptionKey = await this.getEncryptionKey(data.password)
-    const encryptedValue = await seal(data.value, encryptionKey)
-    const randomId = this.generateRandomId()
-    const key = this.generateKey(randomId)
+    const derivedKey = await getEncryptionKey(this.encryptionKey, data.password)
+    const encryptedValue = await seal(data.value, derivedKey)
+    const shareId = generateShareId()
+    const key = this.generateKey(shareId)
 
     const storedData: StoredData = {
       encryptedValue,
       reads: data.reads,
       createdAt: Date.now(),
       ttl: data.ttl,
-      ...(data.password && { passwordHash: await this.hashPassword(data.password) })
+      ...(data.password && { passwordHash: await hashPassword(data.password) })
     }
 
-    await this.storage.set(key, storedData)
-    return this.generateShareUrl(randomId)
+    await this.storage.set(key, storedData, this.ttlOptions(TTL_MAP[data.ttl]))
+    return this.generateShareUrl(shareId)
   }
 
   private generateShareUrl(id: string): string {
     return `${this.siteUrl}?id=${id}`
-  }
-
-  private async hashPassword(password: string): Promise<string> {
-    const encoder = new TextEncoder()
-    const data = encoder.encode(password)
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data)
-    const hashArray = Array.from(new Uint8Array(hashBuffer))
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
-  }
-
-  private async verifyPassword(password: string, hash: string): Promise<boolean> {
-    const passwordHash = await this.hashPassword(password)
-    return passwordHash === hash
-  }
-
-  private async generateSecureKey(): Promise<string> {
-    const salt = 'vault-encryption-secured-salt'
-    const combined = this.encryptionKey ? `${this.encryptionKey}:${salt}` : salt
-    const hash = await this.hashPassword(combined)
-    return hash
-  }
-
-  private async getEncryptionKey(password?: string): Promise<string> {
-    const baseKey = this.encryptionKey || ''
-
-    if (password && password.trim() !== '') {
-      const combined = baseKey ? `${baseKey}:${password}` : password
-      const hash = await this.hashPassword(combined)
-      return hash
-    }
-
-    if (baseKey && baseKey.length >= 32) {
-      return baseKey
-    }
-
-    return await this.generateSecureKey()
   }
 
 }

@@ -45,18 +45,13 @@ export type DeleteTeamInput = {
   slug: string
 }
 
-export type AddMemberInput = {
-  teamId: number;
-  slug: string;
-  email: string;
-  role: TeamRole;
-}
-
 export type UpdateMemberInput = {
   teamId: number;
   slug: string;
   memberId: number;
   role: TeamRole;
+  /** The role the caller's permission check saw; the update only applies if the member still has it. */
+  currentRole: TeamRole;
 }
 
 export type RemoveMemberInput = {
@@ -97,5 +92,6 @@ export type CreateInvitationInput = {
 
 export type CancelInvitationInput = {
   invitationId: number;
+  teamId: number;
   slug: string;
 }

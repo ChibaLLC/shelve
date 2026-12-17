@@ -7,7 +7,7 @@ import { Role, TeamRole } from '@types'
  */
 export function useTeamRole(): Ref<TeamRole> {
   const team = useTeam()
-  const { user } = useUserSession()
+  const { user } = useAuth()
   return computed(() => {
     if (!team.value) return TeamRole.MEMBER
     if (user.value?.role === Role.ADMIN) return TeamRole.OWNER
@@ -89,27 +89,6 @@ export function useTeamsService() {
       await router.push(`/${updatedTeam.slug}`)
     } catch (error) {
       toast.error('Failed to update team')
-    }
-  }
-
-  async function addMember(email: string, role: TeamRole) {
-    try {
-      const newMember = await $fetch<Member>(`/api/teams/${team.value.slug}/members`, {
-        method: 'POST',
-        body: {
-          email,
-          role,
-        },
-      })
-
-      const existingMember = team.value.members.find(member => member.userId === newMember.userId)
-      if (!existingMember) {
-        team.value.members.push(newMember)
-      }
-
-      updateTeamInList(team.value)
-    } catch (error) {
-      toast.error('Failed to add member')
     }
   }
 
@@ -208,7 +187,6 @@ export function useTeamsService() {
     createTeam,
     updateTeam,
     deleteTeam,
-    addMember,
     updateMember,
     removeMember,
     sendInvitation,

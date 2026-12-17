@@ -1,4 +1,4 @@
 export default defineEventHandler(async (event) => {
-  const { user } = await requireUserSession(event)
-  return new GithubService(event).getUserRepos(event, user.id) || []
+  const { user } = await requireAuth(event)
+  return await new GithubService(event).getUserRepos(event, user.id, requireGithubToken(await getGithubToken(event)))
 })

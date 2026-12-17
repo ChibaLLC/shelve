@@ -16,8 +16,9 @@
         "KV_URL",
         "KV_REST_API_TOKEN",
         "KV_REST_API_URL",
-        "NUXT_SESSION_PASSWORD",
+        "NUXT_APP_SECRET",
         "NUXT_PUBLIC_PAYLOAD_ID",
+        "NUXT_PUBLIC_APP_URL",
         "NUXT_PRIVATE_ENCRYPTION_KEY",
         "NUXT_OAUTH_GITHUB_CLIENT_ID",
         "NUXT_OAUTH_GITHUB_CLIENT_SECRET",
@@ -28,6 +29,9 @@
         "NUXT_PRIVATE_SENDER_EMAIL",
         "NUXT_PRIVATE_ADMIN_EMAILS",
         "NUXT_PRIVATE_ALLOWED_ORIGINS",
+        "BETTER_AUTH_URL",
+        "OAUTH_PROXY_URL",
+        "OAUTH_PROXY_SECRET",
         "SKIP_ENV_VALIDATION"
       ]
 
@@ -56,7 +60,9 @@
       "dependsOn": ["transit"]
     },
     "lint:fix": {},
-    "test": {},
+    "test": {
+      "dependsOn": ["^build"]
+    },
     "release": {},
     "typecheck": {
       "dependsOn": ["transit"]
