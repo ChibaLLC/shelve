@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import jwt from 'jsonwebtoken'
+import { createHash, createSign } from 'node:crypto'
 import type { H3Event } from 'h3'
 import type { GitHubRepo } from '@types'
 import nacl from 'tweetnacl'
@@ -120,15 +119,11 @@ export class GithubService {
       const privateKey = this.getDecodedPrivateKey()
 
       const now = Math.floor(Date.now() / 1000)
-      return jwt.sign(
-        {
-          iat: now - 60,
-          exp: now + 10 * 60,
-          iss: clientId
-        },
-        privateKey,
-        { algorithm: 'RS256' }
-      )
+      const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
+      const body = Buffer.from(JSON.stringify({ iat: now - 60, exp: now + 10 * 60, iss: clientId })).toString('base64url')
+      const signingInput = `${header}.${body}`
+      const signature = createSign('RSA-SHA256').update(signingInput).sign(privateKey).toString('base64url')
+      return `${signingInput}.${signature}`
     } catch (error: any) {
       console.error('Error signing JWT:', error)
       throw createError({
