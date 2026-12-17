@@ -85,7 +85,7 @@ export class ProjectsService {
   private async isProjectAlreadyExists(name: string, teamId: number, projectId?: number): Promise<boolean> {
     const conditions = [
       eq(schema.projects.teamId, teamId),
-      ilike(schema.projects.name, name)
+      sql`lower(${schema.projects.name}) = lower(${name})`
     ]
 
     if (projectId) conditions.push(not(eq(schema.projects.id, projectId)))

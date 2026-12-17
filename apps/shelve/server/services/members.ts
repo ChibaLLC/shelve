@@ -6,7 +6,7 @@ export class MembersService {
   async updateMember(input: UpdateMemberInput): Promise<Member> {
     const { teamId, slug, memberId, role, currentRole } = input
 
-    await db.transaction(async (tx) => {
+    await runTransaction(async (tx) => {
       if (currentRole === TeamRole.OWNER && role !== TeamRole.OWNER) await requireAnotherOwner(tx, teamId)
 
       const [updated] = await tx.update(schema.members)
@@ -26,7 +26,7 @@ export class MembersService {
   async removeMember(input: RemoveMemberInput): Promise<void> {
     const { teamId, memberId, slug } = input
 
-    await db.transaction(async (tx) => {
+    await runTransaction(async (tx) => {
       await lockTeam(tx, teamId)
       const member = await tx.query.members.findFirst({
         where: and(eq(schema.members.id, memberId), eq(schema.members.teamId, teamId)),
@@ -67,15 +67,12 @@ export class MembersService {
 
 }
 
-type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+type Transaction = DbClient
 
 /**
- * Locks the team's row until the transaction ends, so owner changes on the same team run one after
- * another: each one counts the owners only after the previous one is committed.
+ * SQLite/D1 serializes database writes at the database level and does not support `FOR UPDATE`.
  */
-async function lockTeam(tx: Transaction, teamId: number): Promise<void> {
-  await tx.select({ id: schema.teams.id }).from(schema.teams).where(eq(schema.teams.id, teamId)).for('update')
-}
+async function lockTeam(_tx: Transaction, _teamId: number): Promise<void> {}
 
 /** A team always keeps at least one owner, who alone can delete it. */
 async function requireAnotherOwner(tx: Transaction, teamId: number): Promise<void> {

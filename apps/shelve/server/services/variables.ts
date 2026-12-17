@@ -106,7 +106,7 @@ export class VariablesService {
       })
     }
 
-    await db.transaction(async (tx) => {
+    await runTransaction(async (tx) => {
       const variableRecords = await Promise.all(
         preparedVariables.map(async ({ key, description }) => {
           const existing = await tx.query.variables.findFirst({
@@ -182,7 +182,7 @@ export class VariablesService {
       })
     }
 
-    await db.transaction(async (tx) => {
+    await runTransaction(async (tx) => {
       const updatedKey = autoUppercase ? key.toUpperCase() : key
       const updates: Record<string, unknown> = {}
 

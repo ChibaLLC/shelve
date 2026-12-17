@@ -33,7 +33,7 @@ export class EnvironmentsService {
 
   /** Renames the environment and carries the new name into every project's sync policy, so its protection follows it. */
   async updateEnvironment(input: UpdateEnvironmentInput): Promise<{ environment: Environment, previousName: string }> {
-    const { environment, previousName, updatedProjectIds } = await db.transaction(async (tx) => {
+    const { environment, previousName, updatedProjectIds } = await runTransaction(async (tx) => {
       const previous = await tx.query.environments.findFirst({
         where: and(eq(schema.environments.id, input.id), eq(schema.environments.teamId, input.teamId)),
         columns: { name: true },

@@ -58,7 +58,7 @@ export class TeamsService {
       throw createError({ statusCode: 409, statusMessage: 'Team slug is blacklisted' })
     }
 
-    const team = await db.transaction(async (tx) => {
+    const team = await runTransaction(async (tx) => {
       const [newTeam] = await tx.insert(schema.teams)
         .values({
           slug,
@@ -112,7 +112,7 @@ export class TeamsService {
       }
     }
 
-    const updatedTeam = await db.transaction(async (tx) => {
+    const updatedTeam = await runTransaction(async (tx) => {
       if (Object.values(data).some(value => value !== undefined)) {
         await tx.update(schema.teams)
           .set(data)
