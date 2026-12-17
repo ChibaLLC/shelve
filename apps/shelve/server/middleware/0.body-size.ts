@@ -26,6 +26,9 @@ export default defineEventHandler(async (event) => {
   const declared = Number(req.headers['content-length'] ?? 0)
   if (!declared && !/\bchunked\b/i.test(req.headers['transfer-encoding'] ?? '')) return
   if (declared > MAX_BODY_BYTES) throw tooLarge(event)
+  // On Cloudflare Workers, `event.node.req` is a Web Request shim that does not emit Node `data`/`end` events;
+  // Workers enforces its own request body limit before invoking the handler.
+  if ((event.context as { cloudflare?: unknown }).cloudflare) return
 
   const body = await new Promise<Buffer>((resolve, reject) => {
     // Copies chunks into one growing buffer: keeping each chunk would cost a Buffer object per byte of a body
