@@ -11,6 +11,29 @@ export function getSelectedEmailProviderName(): string | undefined {
 export function getEmailProvider(providerName?: string): EmailProvider {
   const name = (providerName || getSelectedEmailProviderName() || 'console').toLowerCase()
 
+  if (name === 'cloudflare') {
+    return {
+      name: 'cloudflare',
+      async send(message: EmailMessage): Promise<EmailResult> {
+        const binding = (globalThis as { __env__?: { EMAIL?: { send(msg: Record<string, unknown>): Promise<unknown> } } }).__env__?.EMAIL
+        if (!binding || typeof binding.send !== 'function') {
+          return { success: false, error: 'Cloudflare EMAIL send_email binding is not configured' }
+        }
+        const recipients = Array.isArray(message.to) ? message.to : [message.to]
+        for (const to of recipients) {
+          await binding.send({
+            from: message.from,
+            to,
+            subject: message.subject,
+            text: message.text || message.subject,
+            ...(message.html ? { html: message.html } : {}),
+          })
+        }
+        return { success: true }
+      },
+    }
+  }
+
   if (name === 'postal') {
     const apiUrl = (process.env.POSTAL_API_URL || '').replace(/\/+$/, '')
     const apiKey = process.env.POSTAL_SERVER_API_KEY || ''

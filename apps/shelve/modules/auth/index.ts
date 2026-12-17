@@ -89,7 +89,17 @@ const emailSchema = z.object({
     .optional()
     .or(z.literal('')),
   NUXT_PRIVATE_SENDER_EMAIL: z
-    .email({ error: 'Sender email must be a valid email address.' })
+    .string()
+    .refine(
+      (value) => {
+        const trimmed = value.trim()
+        if (!trimmed) return true
+        const match = /^[^<>]+<\s*([^<>\s]+)\s*>$/.exec(trimmed)
+        const address = match ? match[1]! : trimmed
+        return z.email().safeParse(address).success
+      },
+      { error: 'Sender email must be a valid email address or "Name <email@domain>".' },
+    )
     .optional()
     .or(z.literal('')),
 })
