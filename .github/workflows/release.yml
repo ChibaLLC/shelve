@@ -1,0 +1,130 @@
+name: release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # changesets/action writes its own git credentials before it pushes
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22.23.5"
+          registry-url: "https://registry.npmjs.org"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build CLI
+        run: pnpm run build:cli
+
+      - name: Create Release PR or Publish
+        id: changesets
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
+        with:
+          title: "chore(repo): version packages"
+          version: pnpm run version
+          publish: pnpm exec changeset publish
+          createGithubReleases: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true
+
+      - name: Push tags
+        if: steps.changesets.outputs.published == 'true'
+        run: git push --tags
+
+      # Extract the section of a package's CHANGELOG.md for a given version.
+      # Renovate/dep-update PRs never land in these files (they don't ship a
+      # changeset), so this also filters them out for free.
+      - name: Create GitHub releases (CLI packages)
+        if: steps.changesets.outputs.published == 'true'
+        run: |
+          set -euo pipefail
+
+          extract_changelog() {
+            local file="$1"
+            local version="$2"
+            awk -v v="$version" '
+              $0 == "## " v { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+            ' "$file" | awk 'NF {p=1} p'
+          }
+
+          echo '${{ steps.changesets.outputs.publishedPackages }}' | jq -c '.[]' | while read -r pkg; do
+            name=$(echo "$pkg" | jq -r '.name')
+            version=$(echo "$pkg" | jq -r '.version')
+            tag="${name}@${version}"
+
+            case "$name" in
+              "@shelve/cli") changelog_path="packages/cli/CHANGELOG.md" ;;
+              *)
+                echo "Unknown package $name, skipping release notes"
+                changelog_path=""
+                ;;
+            esac
+
+            if [ -n "$changelog_path" ] && [ -f "$changelog_path" ]; then
+              notes=$(extract_changelog "$changelog_path" "$version")
+            else
+              notes=""
+            fi
+
+            if [ -z "${notes// }" ]; then
+              notes="See the [CHANGELOG](https://github.com/HugoRCD/shelve/blob/main/${changelog_path}) for details."
+            fi
+
+            if gh release view "$tag" > /dev/null 2>&1; then
+              echo "Release $tag already exists, skipping"
+            else
+              gh release create "$tag" --draft --title "$tag" --notes "$notes"
+            fi
+          done
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create GitHub release (App)
+        if: steps.changesets.outputs.hasChangesets == 'false'
+        run: |
+          set -euo pipefail
+
+          APP_VERSION=$(node -p "require('./apps/shelve/package.json').version")
+          TAG="v${APP_VERSION}"
+
+          notes=$(awk -v v="$APP_VERSION" '
+            $0 == "## " v { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' apps/shelve/CHANGELOG.md | awk 'NF {p=1} p')
+
+          if [ -z "${notes// }" ]; then
+            notes="See the [CHANGELOG](https://github.com/HugoRCD/shelve/blob/main/apps/shelve/CHANGELOG.md) for details."
+          fi
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists, skipping"
+          else
+            gh release create "$TAG" --draft --title "Shelve $TAG" --notes "$notes"
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

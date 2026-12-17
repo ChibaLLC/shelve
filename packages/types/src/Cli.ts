@@ -1,6 +1,7 @@
-import type { EnvVar } from './Variables'
+import type { EnvVar, EnvVarExport } from './Variables'
 import type { Environment } from './Environment'
 import type { Project } from './Project'
+import type { ResolvedSyncPolicy, ShelveSyncConfig } from './Sync'
 
 export const SHELVE_JSON_SCHEMA = 'https://raw.githubusercontent.com/HugoRCD/shelve/main/packages/types/schema.json'
 export const DEFAULT_URL = 'https://app.shelve.cloud'
@@ -13,13 +14,18 @@ export type ShelveConfig = {
    * */
   project: string
   /**
+   * Whether `project` was explicitly configured (config file or SHELVE_PROJECT)
+   * rather than inferred from the nearest package.json name
+   * */
+  projectFromConfig: boolean
+  /**
    * The team slug, you can find it your team's settings page
    *
    * @default process.env.SHELVE_TEAM_SLUG
    */
   slug: string
   /**
-   * The token to authenticate with Shelve created using the app (https://app.shelve.cloud/user/tokens) or your own Shelve instance
+   * The token to authenticate with Shelve created using the app (https://app.shelve.cloud/user/api-keys) or your own Shelve instance
    *
    * @default process.env.SHELVE_TOKEN || conf.token (from .shelve)
    * */
@@ -63,6 +69,10 @@ export type ShelveConfig = {
    * The monorepo configuration
    * */
   monorepo?: {
+    /**
+     * Workspace packages that have their own Shelve config file, excluding the
+     * workspace root. These are the targets a root-level command fans out to.
+     * */
     paths: string[]
   }
   /**
@@ -77,6 +87,10 @@ export type ShelveConfig = {
    * Whether the project is at the root level
    * */
   isRoot: boolean
+  /**
+   * Sync policies for push, pull, and conflict resolution (CLI; merged with server policy when applicable).
+   */
+  sync?: ShelveSyncConfig
 }
 
 export type CreateEnvFileInput = {
@@ -89,13 +103,18 @@ export type CreateEnvFileInput = {
   /**
    * The variables to create in the .env file
    * */
-  variables: EnvVar[]
+  variables: EnvVarExport[]
   /**
    * Whether to confirm changes before updating the .env file
    *
    * @default false
    */
   confirmChanges: boolean
+  /**
+   * How to merge remote variables into the local env file.
+   * @default 'replace'
+   */
+  pullMode?: 'replace' | 'merge'
 }
 
 export type PushEnvFileInput = {
@@ -127,6 +146,14 @@ export type PushEnvFileInput = {
    * @default true
    * */
   autoUppercase: boolean
+  syncPolicy: ResolvedSyncPolicy
+}
+
+export type PushEnvFileResult = {
+  pushed: boolean
+  variableCount: number
+  skippedKeys: string[]
+  conflictKeys: string[]
 }
 
 export type GetEnvVariables = {

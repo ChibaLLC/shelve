@@ -1,5 +1,5 @@
 import { createResolver } from 'nuxt/kit'
-import pkg from '../../package.json'
+import pkg from '../shelve/package.json'
 
 const { resolve } = createResolver(import.meta.url)
 
@@ -25,67 +25,74 @@ export default defineNuxtConfig({
     '@utils': resolve('../../packages/utils'),
   },
 
-  modules: ['@nuxt/image', 'nuxt-visitors', '@vueuse/nuxt', 'motion-v/nuxt'],
-
-  nitro: {
-    experimental: {
-      websocket: true,
-    },
-  },
+  modules: [
+    '@nuxt/image',
+    'nuxt-build-cache',
+    '@vercel/analytics',
+    '@vercel/speed-insights',
+    '@vueuse/nuxt',
+    'motion-v/nuxt',
+  ],
 
   experimental: {
     viewTransition: true,
+  },
+
+  // Workaround: @nuxt/fonts -> fontless spawns an esbuild service that is not
+  // disposed of when the build completes, causing `nuxi build` to hang and Vercel
+  // to kill the process with exit code 99. See https://github.com/nuxt/nuxt/issues/33987
+  // Guarded so it only fires for `build`; `prepare`/`dev`/`postinstall` need the
+  // close hook to flush types (.nuxt/tsconfig.json) cleanly.
+  hooks: {
+    close: () => {
+      // Only force-exit on `nuxi build` (fontless hang workaround). When `build`
+      // runs `nuxt prepare` for Turbo, argv contains `prepare` — let it flush
+      // .nuxt/tsconfig.json normally.
+      if (process.env.npm_lifecycle_event === 'build' && !process.argv.includes('prepare')) {
+        process.exit(0)
+      }
+    },
   },
 
   imports: {
     presets: [
       {
         from: 'vue-sonner',
-        imports: ['toast'],
-      },
-    ],
+        imports: ['toast']
+      }
+    ]
   },
 
   icon: {
-    customCollections: [
-      {
-        prefix: 'custom',
-        dir: './app/assets/icons',
-      },
-      {
-        prefix: 'nucleo',
-        dir: './app/assets/icons/nucleo',
-      },
-    ],
     clientBundle: {
       scan: true,
-      includeCustomCollections: true,
+      includeCustomCollections: true
     },
-    provider: 'iconify',
+    provider: 'iconify'
   },
 
   colorMode: {
     preference: 'dark',
-    fallback: 'dark',
+    fallback: 'dark'
   },
 
   $development: {
     runtimeConfig: {
       public: {
         apiUrl: 'http://localhost:3001',
-        version: pkg.version,
-      },
-    },
+        version: pkg.version
+      }
+    }
   },
 
   $production: {
     runtimeConfig: {
       public: {
         apiUrl: 'https://app.shelve.cloud',
-        version: pkg.version,
-      },
-    },
+        version: pkg.version
+      }
+    }
   },
 
-  css: [resolve('./assets/css/base.css')]
+  css: [resolve('./assets/css/base.css')],
 })

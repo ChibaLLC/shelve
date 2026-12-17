@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { TeamRole } from '@types'
+
 definePageMeta({
   middleware: (to, from) => {
     const teamSlug = to.params.teamSlug || from.params.teamSlug || ''
@@ -13,8 +15,12 @@ const router = useRouter()
 const teamSlug = route.params.teamSlug as string
 
 const currentTeam = useTeam()
+const { user } = useAuth()
+// The team role itself: `useTeamRole()` treats platform admins as owners, but the audit log doesn't.
+const memberRole = computed(() => currentTeam.value?.members.find(member => member.userId === user.value?.id)?.role)
 
-const items = [
+// Only admins and owners can read the team's API keys and audit log, so members don't get their tabs.
+const items = computed(() => [
   {
     label: 'Members',
     icon: 'nucleo:users',
@@ -25,7 +31,19 @@ const items = [
     icon: 'nucleo:gear-2',
     value: 'settings'
   },
-]
+  {
+    label: 'API keys',
+    icon: 'nucleo:key',
+    value: 'api-keys',
+    adminOnly: true
+  },
+  {
+    label: 'Audit logs',
+    icon: 'nucleo:list-checkbox',
+    value: 'audit-logs',
+    adminOnly: true
+  },
+].filter(item => !item.adminOnly || hasAccess(memberRole.value, TeamRole.ADMIN)))
 
 const activeTab = computed({
   get() {
@@ -38,6 +56,19 @@ const activeTab = computed({
   }
 })
 
+const sectionDescription = computed(() => {
+  switch (activeTab.value) {
+    case 'api-keys':
+      return 'See the API keys that reach this team, and revoke them.'
+    case 'audit-logs':
+      return 'Review every sensitive action across this team.'
+    case 'settings':
+      return 'Manage team settings and preferences.'
+    default:
+      return 'Manage team members and settings'
+  }
+})
+
 useSeoMeta({
   titleTemplate: () => `%s - ${currentTeam.value.name} Team - Shelve`
 })
@@ -46,7 +77,7 @@ useSeoMeta({
 <template>
   <PageSection
     title="Team"
-    description="Manage team members and settings"
+    :description="sectionDescription"
     :image="currentTeam?.logo"
   >
     <UTabs v-model="activeTab" :items variant="link" class="w-full mb-2" />

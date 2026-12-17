@@ -18,7 +18,7 @@ if (!posts.value) {
 const { title, description } = page.value
 const titleTemplate = ref('%s - Updates, Insights & Building in Public')
 
-defineOgImage({ url: ogImage })
+useSeoMeta({ ogImage: ogImage })
 
 useSeoMeta({
   title,
@@ -84,6 +84,7 @@ const filteredPosts = computed(() => {
           :key="index"
           :post
           :to="post.path"
+          :eager="index === 0"
         />
       </div>
       <div v-else class="flex h-64 flex-col items-center justify-center gap-2">

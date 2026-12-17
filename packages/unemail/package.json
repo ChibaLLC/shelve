@@ -6,6 +6,7 @@
     "test": "echo \"Error: no test specified\" && exit 0",
     "lint": "eslint .",
     "build": "pnpm rolldown -c",
+    "postinstall": "pnpm run build",
     "prepack": "pnpm run build",
     "release": "pnpm changeset publish",
     "ci": "pnpm install --frozen-lockfile && pnpm build"
@@ -36,5 +37,15 @@
     "eslint": "^9.39.3",
     "rolldown": "1.0.0-rc.13",
     "rolldown-plugin-dts": "^0.23.2"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    }
   }
 }

@@ -1,6 +1,9 @@
 name: Publish Any Commit
 on: [push]
 
+permissions:
+  contents: read
+
 jobs:
   check-changes:
     runs-on: ubuntu-latest
@@ -8,10 +11,12 @@ jobs:
       src: ${{ steps.changes.outputs.src }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Check if there are changes
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: changes
         with:
           filters: |
@@ -26,16 +31,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v2
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          version: latest
           run_install: true
 
       - name: 🛠️ Build
         run: pnpm run build:cli
 
       - name: 🚀 Continuous Release
-        run: npx pkg-pr-new publish './packages/cli'
+        run: npx pkg-pr-new@0.0.94 publish './packages/cli'
