@@ -154,11 +154,11 @@ useSeoMeta({
             :exit="{ opacity: 0, y: -20 }"
             :transition="{ duration: 0.3 }"
           >
-            <AuthButton v-if="isGithubEnabled" icon="simple-icons:github" label="Sign in with GitHub" provider="github" :redirect-url />
-            <AuthButton v-if="isGoogleEnabled" icon="simple-icons:google" label="Sign in with Google" provider="google" :redirect-url />
+            <AuthButton v-if="data?.isGithubEnabled" icon="simple-icons:github" label="Sign in with GitHub" provider="github" :redirect-url />
+            <AuthButton v-if="data?.isGoogleEnabled" icon="simple-icons:google" label="Sign in with Google" provider="google" :redirect-url />
             
             <motion.div 
-              v-if="isEmailEnabled && (isGithubEnabled || isGoogleEnabled)" 
+              v-if="data?.isEmailEnabled && (data?.isGithubEnabled || data?.isGoogleEnabled)" 
               class="flex items-center gap-3 my-2"
               :initial="{ opacity: 0, scaleX: 0 }"
               :animate="{ opacity: 1, scaleX: 1 }"

@@ -15,7 +15,7 @@ export class EmailService {
     const config = useRuntimeConfig(event)
     if (config.private.resendApiKey) {
       this.resend = new Resend(config.private.resendApiKey)
-    } else if (config.email?.provider) {
+    } else if (config.email?.provider && config.email.provider !== 'console') {
       this.provider = getEmailProvider(config.email.provider)
     }
     this.SENDER = config.private.senderEmail || 'Shelve <noreply@shelve.cloud>'

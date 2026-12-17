@@ -12,15 +12,15 @@ export function isNodemailer(env: any): env is WithNodeMailer {
   return hasOwnProperties<Config['private']['smtp']>(env?.private?.smtp, ['host', 'pass', 'user'])
 }
 
-export default defineEventHandler(() => {
-  const config = useRuntimeConfig()
+export default defineEventHandler((event) => {
+  const config = useRuntimeConfig(event)
   const isGithubEnabled = !!(
     config.oauth.github.clientSecret && config.oauth.github.clientId
   )
   const isGoogleEnabled = !!(
-    config.oauth.github.clientSecret && config.oauth.github.clientId
+    config.oauth.google.clientSecret && config.oauth.google.clientId
   )
-  const isEmailEnabled = isNodemailer(config) ? true : !!process.env.NUXT_PRIVATE_RESEND_API_KEY
+  const isEmailEnabled = isNodemailer(config) || !!config.private.resendApiKey || !!config.email?.provider
 
   return {
     isGoogleEnabled,
