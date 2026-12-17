@@ -6,6 +6,7 @@
     "test": "echo \"Error: no test specified\" && exit 0",
     "lint": "eslint .",
     "build": "pnpm rolldown -c",
+    "postinstall": "pnpm run build",
     "prepack": "pnpm run build",
     "release": "pnpm changeset publish",
     "ci": "pnpm install --frozen-lockfile && pnpm build"

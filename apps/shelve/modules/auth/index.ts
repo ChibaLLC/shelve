@@ -1,6 +1,5 @@
 import { defineNuxtModule } from 'nuxt/kit'
 import { z } from 'zod'
-import { getSelectedEmailProviderName } from '@primaldinn/unemail'
 
 // eslint-disable-next-line
 function validateOAuthPair(
@@ -147,14 +146,9 @@ export default defineNuxtModule({
       const isGithubEnabled = !!(env.NUXT_OAUTH_GITHUB_CLIENT_ID && env.NUXT_OAUTH_GITHUB_CLIENT_SECRET)
       const isGoogleEnabled = !!(env.NUXT_OAUTH_GOOGLE_CLIENT_ID && env.NUXT_OAUTH_GOOGLE_CLIENT_SECRET)
 
-      let providerName: string | undefined = env.NUXT_PRIVATE_RESEND_API_KEY ? 'resend' : undefined
-      if (!providerName) {
-        try {
-          providerName = getSelectedEmailProviderName() || undefined
-        } catch {
-          providerName = undefined
-        }
-      }
+      let providerName: string | undefined = env.NUXT_PRIVATE_RESEND_API_KEY
+        ? 'resend'
+        : (process.env.NUXT_EMAIL_PROVIDER || process.env.EMAIL_PROVIDER || undefined)
 
       nuxt.options.appConfig.auth = {
         isGoogleEnabled,
