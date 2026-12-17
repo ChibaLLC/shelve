@@ -44,6 +44,7 @@ export default defineNuxtConfig({
       alias: {
         'botid/server': resolve('./server/stubs/botid-server.ts').replaceAll('\\', '/'),
         '@react-email/render': resolve('./server/stubs/react-email-render.ts').replaceAll('\\', '/'),
+        '@primaldinn/unemail': resolve('./server/stubs/unemail-cloudflare.ts').replaceAll('\\', '/'),
       },
     }),
   },
