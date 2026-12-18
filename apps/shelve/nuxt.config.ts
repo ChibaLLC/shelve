@@ -62,6 +62,8 @@ export default defineNuxtConfig({
     public: {
       // Origin used in links sent outside the app (emails, CLI login). Required outside Vercel.
       appUrl: '',
+      // Vercel BotID client challenge only exists on Vercel deployments, not Cloudflare Workers.
+      botIdEnabled: !isCloudflare,
     },
     private: {
       // Audit log entries older than this many days are deleted; 0 keeps every entry.
